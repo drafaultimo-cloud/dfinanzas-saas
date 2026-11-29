@@ -240,6 +240,10 @@ function normalizeSchema(node: any): any {
 export type AIParams = {
   /** Texto, o partes { text } / { inlineData: { mimeType, data } } (imagen o PDF en base64). */
   contents: any;
+  /** Instrucciones de sistema (rol y reglas del asistente). */
+  system?: string;
+  /** Conversación previa (alterna usuario/asistente); `contents` es el último mensaje del usuario. */
+  history?: { role: 'user' | 'assistant'; content: string }[];
   /** true = tarea de extracción de datos: usa el modelo rápido si está configurado. */
   fast?: boolean;
   config?: { responseSchema?: any; responseMimeType?: string; maxOutputTokens?: number; temperature?: number };
@@ -286,7 +290,8 @@ async function callClaude(params: AIParams, timeoutMs: number): Promise<{ text: 
     body: JSON.stringify({
       model: params.fast ? CLAUDE_FAST_MODEL : CLAUDE_MODEL,
       max_tokens: Math.min(Number(cfg.maxOutputTokens) || 8192, 16000),
-      messages: [{ role: 'user', content }],
+      ...(params.system ? { system: params.system } : {}),
+      messages: [...(params.history || []).map(m => ({ role: m.role, content: m.content })), { role: 'user', content }],
     }),
     signal: AbortSignal.timeout(Math.max(1000, timeoutMs)),
   });

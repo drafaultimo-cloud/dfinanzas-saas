@@ -18,6 +18,8 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import PlanningHub, { type Tab as PlanningTab } from '@/components/planning/PlanningHub';
 import { buildDemoData, createDemoClient, DEMO_MESSAGE, DEMO_USER, isDemoActive, startDemo, stopDemo, withDemo } from '@/lib/demo';
 import HomeCards from '@/components/planning/HomeCards';
+import AssistantWidget from '@/components/AssistantWidget';
+import type { AssistTarget } from '@/lib/setup';
 import ReferralCard from '@/components/planning/ReferralCard';
 import EmailPrefs from '@/components/planning/EmailPrefs';
 import Landing from '@/components/Landing';
@@ -1103,6 +1105,21 @@ export default function FinanzasDRMIA() {
     if (tab) { setPlanningTab(tab); setSection('planificacion'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     setSection('resumen');
     setTimeout(() => document.getElementById(t === 'add' ? 'seccion-cargar' : 'seccion-historial')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+  }
+
+  // El asistente lleva al usuario a la pantalla donde se resuelve lo que le falta.
+  function goAssist(t: AssistTarget) {
+    if (t === 'import') { setTargetEntityForImport(null); setIsImportModalOpen(true); return; }
+    if (t === 'card') { setSection('resumen'); setIsCardModalOpen(true); return; }
+    if (t === 'wallet') { setSection('resumen'); openLoanModal('wallet'); return; }
+    if (t === 'loan') { setSection('resumen'); openLoanModal('loan'); return; }
+    if (t === 'add' || t === 'history') { goToAlert(t); return; }
+    const tabs: Record<string, PlanningTab> = {
+      budgets: 'presupuestos', dues: 'vencimientos', recurring: 'recurrentes', goals: 'metas',
+      rules: 'reglas', income: 'evolucion', sharing: 'compartir',
+    };
+    const tab = tabs[t];
+    if (tab) { setPlanningTab(tab); setSection('planificacion'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   }
 
   function openLoanModal(kind: 'wallet' | 'cash' | 'loan') {
@@ -3421,6 +3438,17 @@ export default function FinanzasDRMIA() {
         )}
 
         <p className="text-center text-[10px] text-slate-300 pt-2">DRM-IA Finanzas · versión {APP_VERSION}</p>
+
+        {user && !viewingOwner && !demoMode && (
+          <AssistantWidget
+            supabase={supabase}
+            userId={user.id}
+            counts={{ transactions: transactions.length, cards: creditCards.length, wallets: walletsList.length, loans: loansList.length }}
+            screen={section}
+            authFetch={authFetch}
+            onGo={goAssist}
+          />
+        )}
 
       </div>
 

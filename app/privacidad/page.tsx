@@ -43,7 +43,7 @@ export default function Privacidad() {
         <><strong>Supabase</strong>: base de datos y autenticación (guarda tu cuenta y tus datos).</>,
         <><strong>Vercel</strong>: alojamiento de la aplicación.</>,
         <><strong>Resend</strong>: envío de los correos de avisos y resumen (recibe tu dirección de correo y el texto del mensaje).</>,
-        <><strong>Google (Gemini)</strong> y, como respaldo si el primero no está disponible, <strong>Anthropic (Claude)</strong>: reciben el contenido del archivo que subís (extracto, ticket o comprobante) y, en el caso del diagnóstico, un resumen de tus movimientos, únicamente para devolvernos el resultado.</>,
+        <><strong>Anthropic (Claude)</strong>: recibe el contenido del archivo que subís (extracto, ticket o comprobante) y, en el caso del diagnóstico, un resumen de tus movimientos, únicamente para devolvernos el resultado.</>,
         <><strong>Servicios públicos de cotización del dólar</strong>: solo se consulta la cotización, sin enviar datos tuyos.</>,
       ]} />
       <P>Estos proveedores tienen sus servidores fuera de la Argentina (principalmente en Estados Unidos). Al usar el servicio aceptás esta transferencia internacional de datos, necesaria para prestarlo. Solo compartimos tus datos con terceros fuera de estos casos si una autoridad competente lo exige por ley.</P>

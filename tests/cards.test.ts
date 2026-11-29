@@ -61,5 +61,5 @@ test('sin fecha de resumen se usa el último día de cierre', () => {
   assert.equal(previousClose(null, '2026-10-16'), '');
   const nx = { id: 'c1', balance_ars: 427471.89, closing_day: 27 };
   const pay = (date: string, amount: number) => ({ type: 'expense', operation_type: 'payment', amount, date, transfer_account: 'card:c1', loan_id: 'w' });
-  assert.equal(outstandingArs(nx, [pay('2026-10-10', 262846.71), pay('2026-10-02', 141742.51)]), 22882.67);
+  assert.equal(outstandingArs(nx, [pay('2026-10-10', 262846.71), pay('2026-10-02', 141742.51)], '2026-10-16'), 22882.67);
 });

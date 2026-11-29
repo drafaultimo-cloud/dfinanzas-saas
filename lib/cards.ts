@@ -51,8 +51,8 @@ export function previousClose(closingDay: number | string | null | undefined, to
  * Pagos hechos DESDE OTRA cuenta (billetera, caja de ahorro…) hacia esta tarjeta, posteriores a la fecha base.
  * Solo cuenta el lado de la cuenta que paga: el movimiento "espejo" dentro de la tarjeta no se suma dos veces.
  */
-export function paymentsToCard(card: CardLike, txs: PayTx[]): PayTx[] {
-  const base = baseDate(card);
+export function paymentsToCard(card: CardLike, txs: PayTx[], today?: string): PayTx[] {
+  const base = baseDate(card, today);
   if (!base) return [];
   const key = `card:${card.id}`;
   return txs.filter(t =>
@@ -69,8 +69,8 @@ export function paymentsToCard(card: CardLike, txs: PayTx[]): PayTx[] {
  * Pagos hacia esta tarjeta que NO se descuentan, con el motivo: no hay fecha base, o son de fecha igual o anterior
  * a ella (pagaban el resumen anterior). Sirve para explicarle al usuario por qué la deuda no bajó.
  */
-export function ignoredPayments(card: CardLike, txs: PayTx[]): { payments: PayTx[]; total: number; base: string } {
-  const base = baseDate(card);
+export function ignoredPayments(card: CardLike, txs: PayTx[], today?: string): { payments: PayTx[]; total: number; base: string } {
+  const base = baseDate(card, today);
   const key = `card:${card.id}`;
   const payments = txs.filter(t =>
     t.transfer_account === key && !t.credit_card_id && t.type === 'expense' &&
@@ -80,12 +80,12 @@ export function ignoredPayments(card: CardLike, txs: PayTx[]): { payments: PayTx
   return { payments, total: Math.round(payments.reduce((a, t) => a + Number(t.amount || 0), 0) * 100) / 100, base };
 }
 
-export const paidSinceBase = (card: CardLike, txs: PayTx[]): number =>
-  Math.round(paymentsToCard(card, txs).reduce((a, t) => a + Number(t.amount || 0), 0) * 100) / 100;
+export const paidSinceBase = (card: CardLike, txs: PayTx[], today?: string): number =>
+  Math.round(paymentsToCard(card, txs, today).reduce((a, t) => a + Number(t.amount || 0), 0) * 100) / 100;
 
 /** Lo que queda por pagar: saldo cargado menos los pagos posteriores. Negativo = saldo a favor. */
-export const outstandingArs = (card: CardLike, txs: PayTx[]): number =>
-  Math.round((statedBalanceArs(card) - paidSinceBase(card, txs)) * 100) / 100;
+export const outstandingArs = (card: CardLike, txs: PayTx[], today?: string): number =>
+  Math.round((statedBalanceArs(card) - paidSinceBase(card, txs, today)) * 100) / 100;
 
 // ---- Plan Z ----
 

@@ -1,6 +1,6 @@
 # DRM-IA Finanzas
 
-SaaS de control de finanzas personales y de comercios (pesos y dólares) con IA: importación de extractos, auditor financiero y suscripción por transferencia. Next.js 16 · Supabase · Google Gemini.
+SaaS de control de finanzas personales y de comercios (pesos y dólares) con IA: importación de extractos, auditor financiero y suscripción por transferencia. Next.js 16 · Supabase · Claude (Anthropic).
 
 ## Puesta en marcha
 

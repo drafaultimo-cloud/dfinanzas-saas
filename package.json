@@ -10,7 +10,6 @@
     "test": "tsc -p tests/tsconfig.json && node tests/run.mjs"
   },
   "dependencies": {
-    "@google/genai": "^2.24.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
     "lucide-react": "^1.48.0",

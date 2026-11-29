@@ -2,9 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'crypto';
 import { PLAN_PROMO_PRICE, PlanId, todayLocal } from '@/lib/config';
 import {
-  GEMINI_MODEL,
   IMAGE_OR_PDF,
-  getAI,
   generateWithRetry,
   handleError,
   parseModelJson,
@@ -69,9 +67,8 @@ Extraé con precisión (solo lo que se ve en la imagen, sin inventar):
 
 Respondé únicamente un JSON con estas claves exactas.`;
 
-    const ai = getAI();
-    const response = await generateWithRetry(ai, {
-      model: GEMINI_MODEL,
+    const response = await generateWithRetry({
+      fast: true,
       contents: [{ inlineData: { mimeType, data: buffer.toString('base64') } }, prompt],
       config: {
         temperature: 0,

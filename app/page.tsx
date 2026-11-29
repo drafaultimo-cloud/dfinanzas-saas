@@ -2294,7 +2294,7 @@ export default function FinanzasDRMIA() {
               className="w-full bg-[#00D7FF] hover:bg-[#00B4D8] disabled:opacity-50 text-[#0B192C] font-bold text-xs py-3 rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               {isUploadingReceipt ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              {isUploadingReceipt ? 'Gemini 3.8 Flash auditando pago...' : 'Validar con IA y Reactivar Cuenta'}
+              {isUploadingReceipt ? 'La IA está auditando el pago...' : 'Validar con IA y Reactivar Cuenta'}
             </button>
           </form>
         </div>
@@ -2611,7 +2611,7 @@ export default function FinanzasDRMIA() {
               className="bg-[#00D7FF] hover:bg-[#00B4D8] text-[#0B192C] text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer shadow-md shadow-[#00D7FF]/20"
             >
               {isLoadingDiagnosis ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-              {isLoadingDiagnosis ? 'Gemini analizando...' : 'Generar Diagnóstico Mensual'}
+              {isLoadingDiagnosis ? 'La IA está analizando...' : 'Generar Diagnóstico Mensual'}
             </button>
           </div>
         </div>
@@ -3651,7 +3651,7 @@ export default function FinanzasDRMIA() {
                 </label>
                 <textarea value={importText} onChange={e => setImportText(e.target.value)} placeholder="O pega filas de texto..." className="w-full h-28 border border-slate-200 rounded-xl p-3 text-xs outline-none font-mono" />
                 <button onClick={handleExecuteAIImport} disabled={uploading || (!importFile && !importText.trim())} className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold text-xs py-2.5 rounded-xl cursor-pointer">
-                  {uploading ? 'Gemini analizando...' : 'Analizar Resumen'}
+                  {uploading ? 'La IA está analizando...' : 'Analizar Resumen'}
                 </button>
               </div>
             ) : (
@@ -4566,7 +4566,7 @@ export default function FinanzasDRMIA() {
               {isLoadingDiagnosis ? (
                 <div className="flex items-center justify-center py-12 gap-2 text-slate-400">
                   <Loader2 className="w-5 h-5 animate-spin text-[#00D7FF]" />
-                  <span>Gemini 3.8 Flash analizando gastos, deudas y flujo de caja...</span>
+                  <span>La IA está analizando gastos, deudas y flujo de caja...</span>
                 </div>
               ) : (
                 aiDiagnosis

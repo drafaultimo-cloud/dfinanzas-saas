@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
-import { GoogleGenAI } from '@google/genai';
 import { AccessState, computeAccess } from '../access';
 import { isAdminEmail } from '../access';
 import { AI_MONTHLY_LIMITS, QUOTA_LABEL, QuotaKind } from '../config';
 
-export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-// Opcional: otro modelo de Gemini como último intento (vacío = no se usa; un modelo retirado devuelve 404).
-export const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || '';
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // Vercel limita el body a ~4,5 MB
 
 export class ApiError extends Error {
@@ -49,12 +45,6 @@ export function requireAdminClient(): SupabaseClient {
     throw new ApiError(500, 'Falta configurar SUPABASE_SERVICE_ROLE_KEY en el servidor.');
   }
   return c;
-}
-
-export function getAI(): GoogleGenAI {
-  const apiKey = env('GEMINI_API_KEY');
-  if (!apiKey) throw new ApiError(500, 'Falta configurar GEMINI_API_KEY en el servidor.');
-  return new GoogleGenAI({ apiKey });
 }
 
 // ---- Rate limit en memoria (mejor esfuerzo: por instancia serverless) ----
@@ -224,18 +214,43 @@ export function parseModelJson<T = any>(text: string | undefined): T {
 export const IMAGE_OR_PDF = /^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/i;
 
 
-// ---- Llamadas a IA con reintentos y respaldo ----
-// Orden: Gemini (2 intentos) -> Claude (si hay ANTHROPIC_API_KEY) -> Gemini de respaldo -> error amable.
-const CLAUDE_MODEL = process.env.CLAUDE_FALLBACK_MODEL || 'claude-sonnet-5-5';
+// ---- Llamadas a IA (solo Claude / Anthropic) ----
+// Modelo principal y, opcionalmente, uno más rápido para extraer datos de archivos (resúmenes, tickets, comprobantes).
+// Las rutas tienen un tope de 60 s en Vercel, por eso conviene un modelo rápido para importar resúmenes largos.
+const CLAUDE_MODEL = process.env.CLAUDE_MODEL || process.env.CLAUDE_FALLBACK_MODEL || 'claude-sonnet-5-5';
+const CLAUDE_FAST_MODEL = process.env.CLAUDE_FAST_MODEL || CLAUDE_MODEL;
 
 const isTransient = (e: any) => {
   const text = `${e?.status ?? ''} ${e?.code ?? ''} ${e?.message ?? ''}`.toLowerCase();
-  return /\b(429|500|502|503|504)\b|unavailable|overloaded|high demand|resource_exhausted|deadline/.test(text);
+  return /\b(429|500|502|503|504|529)\b|unavailable|overloaded|high demand|rate_limit|deadline|timeout|fetch failed/.test(text);
 };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-/** Traduce el formato de Gemini (texto + inlineData) al de la API de mensajes de Claude. */
-async function callClaude(params: any): Promise<{ text: string }> {
+/** Pasa los tipos del esquema a minúsculas (JSON Schema estándar): "OBJECT" -> "object". */
+function normalizeSchema(node: any): any {
+  if (Array.isArray(node)) return node.map(normalizeSchema);
+  if (node && typeof node === 'object') {
+    const out: any = {};
+    for (const [k, v] of Object.entries(node)) out[k] = k === 'type' && typeof v === 'string' ? v.toLowerCase() : normalizeSchema(v);
+    return out;
+  }
+  return node;
+}
+
+export type AIParams = {
+  /** Texto, o partes { text } / { inlineData: { mimeType, data } } (imagen o PDF en base64). */
+  contents: any;
+  /** true = tarea de extracción de datos: usa el modelo rápido si está configurado. */
+  fast?: boolean;
+  config?: { responseSchema?: any; responseMimeType?: string; maxOutputTokens?: number; temperature?: number };
+};
+
+/** Verifica que el servidor tenga la clave de Anthropic. */
+export function requireAI() {
+  if (!env('ANTHROPIC_API_KEY')) throw new ApiError(500, 'Falta configurar ANTHROPIC_API_KEY en el servidor.');
+}
+
+async function callClaude(params: AIParams, timeoutMs: number): Promise<{ text: string }> {
   const apiKey = env('ANTHROPIC_API_KEY');
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY no configurada');
 
@@ -259,7 +274,7 @@ async function callClaude(params: any): Promise<{ text: string }> {
     content.push({
       type: 'text',
       text: 'Respondé ÚNICAMENTE con un JSON válido (sin texto extra ni bloques de código) que cumpla este esquema:\n' +
-        JSON.stringify(cfg.responseSchema),
+        JSON.stringify(normalizeSchema(cfg.responseSchema)),
     });
   } else if (cfg.responseMimeType === 'application/json') {
     content.push({ type: 'text', text: 'Respondé ÚNICAMENTE con el JSON pedido, sin texto extra ni bloques de código.' });
@@ -267,20 +282,20 @@ async function callClaude(params: any): Promise<{ text: string }> {
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-    },
+    headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({
-      model: CLAUDE_MODEL,
+      model: params.fast ? CLAUDE_FAST_MODEL : CLAUDE_MODEL,
       max_tokens: Math.min(Number(cfg.maxOutputTokens) || 8192, 16000),
       messages: [{ role: 'user', content }],
     }),
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(Math.max(1000, timeoutMs)),
   });
   const json: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`Claude ${res.status}: ${json?.error?.message || 'error'}`);
+  if (!res.ok) {
+    const err: any = new Error(`Claude ${res.status}: ${json?.error?.message || 'error'}`);
+    err.status = res.status;
+    throw err;
+  }
   const text = (json.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
   if (!text) throw new Error('Claude devolvió una respuesta vacía');
   return { text };
@@ -289,52 +304,22 @@ async function callClaude(params: any): Promise<{ text: string }> {
 /** Presupuesto total de una llamada a IA: debe quedar por debajo de maxDuration (60 s) de las rutas,
  *  para responder con un error amable en vez de que Vercel corte con 504. */
 const AI_BUDGET_MS = 54000;
-const GEMINI_FIRST_TRY_MS = 24000;
 
-function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`${label}: deadline exceeded (timeout ${ms} ms)`)), Math.max(1000, ms));
-    p.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
-  });
-}
-
-export async function generateWithRetry(ai: GoogleGenAI, params: any): Promise<{ text?: string }> {
-  const primary = params.model || GEMINI_MODEL;
+/** Llama a Claude con un reintento si el servicio está saturado y queda tiempo. */
+export async function generateWithRetry(params: AIParams): Promise<{ text?: string }> {
+  requireAI();
   const started = Date.now();
   const left = () => AI_BUDGET_MS - (Date.now() - started);
   let lastError: unknown;
 
-  // 1) Gemini principal: primer intento acotado (si se cuelga, no gastamos todo el tiempo disponible)
   for (let attempt = 0; attempt < 2; attempt++) {
-    // El segundo intento solo si quedan al menos 15 s y no hay respaldo de Claude esperando.
-    if (attempt === 1 && (env('ANTHROPIC_API_KEY') || left() < 15000)) break;
+    if (attempt === 1 && left() < 15000) break;
     try {
-      const ms = attempt === 0 ? Math.min(GEMINI_FIRST_TRY_MS, left()) : left() - 1000;
-      return await withTimeout(ai.models.generateContent({ ...params, model: primary }), ms, 'Gemini');
+      return await callClaude(params, left() - 500);
     } catch (e) {
       lastError = e;
-      if (!isTransient(e)) throw e;
-      if (attempt === 0) await sleep(500);
-    }
-  }
-
-  // 2) Claude como respaldo (solo si hay clave configurada y queda tiempo)
-  if (env('ANTHROPIC_API_KEY') && left() > 8000) {
-    try {
-      console.warn('Gemini lento o saturado: usando Claude como respaldo.');
-      return await withTimeout(callClaude(params), left() - 1000, 'Claude');
-    } catch (e) {
-      lastError = e;
-      console.error('Falló el respaldo con Claude:', e);
-    }
-  }
-
-  // 3) Otro modelo de Gemini, último intento
-  if (GEMINI_FALLBACK_MODEL && GEMINI_FALLBACK_MODEL !== primary && left() > 8000) {
-    try {
-      return await withTimeout(ai.models.generateContent({ ...params, model: GEMINI_FALLBACK_MODEL }), left() - 1000, 'Gemini respaldo');
-    } catch (e) {
-      lastError = e;
+      if (!isTransient(e)) break;
+      if (attempt === 0) await sleep(1200);
     }
   }
 
